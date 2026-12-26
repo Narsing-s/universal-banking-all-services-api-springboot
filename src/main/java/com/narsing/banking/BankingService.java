@@ -157,6 +157,9 @@ public class BankingService {
             BigDecimal monthly=amount(body.containsKey("monthlyAmount")?Map.of("amount",body.get("monthlyAmount")):Map.of());
             int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenureMonths",0)));
             if(months<1||months>120)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"RD tenure must be 1-120 months");
+            List<BigDecimal> available=db.query("SELECT balance FROM bank_accounts WHERE account_number=? AND status='ACTIVE'",(rs,i)->rs.getBigDecimal(1),account);
+            if(available.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Active account not found");
+            if(available.get(0).compareTo(monthly)<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Insufficient balance");
             BigDecimal rate=months<=12?new BigDecimal("6.5"):months<=24?new BigDecimal("6.75"):months<=36?new BigDecimal("7.0"):months<=60?new BigDecimal("7.25"):new BigDecimal("7.5");
             BigDecimal invested=monthly.multiply(BigDecimal.valueOf(months));
             BigDecimal maturity=invested.add(invested.multiply(rate).divide(new BigDecimal("100"),2,java.math.RoundingMode.HALF_UP));
