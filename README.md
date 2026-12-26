@@ -32,6 +32,12 @@ Set environment variables (PowerShell example):
 $env:SPRING_DATASOURCE_URL="jdbc:postgresql://db.<project-ref>.supabase.co:5432/postgres?sslmode=require"
 $env:SPRING_DATASOURCE_USERNAME="postgres"
 $env:SPRING_DATASOURCE_PASSWORD="<your-database-password>"
+
+# Optional SMTP delivery for OTP email (Gmail example)
+$env:MAIL_HOST="smtp.gmail.com"
+$env:MAIL_PORT="587"
+$env:MAIL_USERNAME="your-email@gmail.com"
+$env:MAIL_PASSWORD="<gmail-app-password>"
 ```
 
 For networks that cannot reach the direct database host, use Supabase's session pooler connection details and its supplied host/port/user format. Do not use a transaction pooler for long-lived JDBC sessions unless configured appropriately.
@@ -74,11 +80,15 @@ Build/test: `mvn clean verify`
 
 - Account deposits, withdrawals and internal demo transfers use database transactions and row locks to prevent lost balance updates.
 - Every account movement writes a transaction ledger row.
-- OTP values are stored as bcrypt hashes in PostgreSQL and are not returned in API responses. An SMS/email delivery adapter must be configured before OTP can be used end-to-end.
+- OTP values are stored as bcrypt hashes in PostgreSQL, expire after five minutes, and are never returned in API responses. When SMTP is configured, the API emails the OTP to the active customer email on file; otherwise the response reports `emailStatus: NOT_SENT`. Never accept a client-supplied OTP delivery address.
 - Card, loan, deposit, beneficiary and salary requests are currently persisted as typed JSONB records. Product-specific lifecycle rules, approvals, interest calculations, card tokenization and soft deletion are follow-up implementation work.
 - UPI/IMPS/NEFT/RTGS endpoints currently demonstrate an internal ledger transfer only. They are **not connected to NPCI, a bank, or live payment rails**.
 - WhatsApp is an adapter placeholder. Provider credentials must be stored as server-side secrets.
 - This is a development/demo foundation, not a production banking platform. Add authentication/authorization, rate limiting, idempotency keys, audit controls, fraud checks, encryption/key management, monitoring, and compliance review before any real customer or money use.
+
+## OTP email setup
+
+For Gmail, enable 2-Step Verification and create an App Password. Set `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME` and `MAIL_PASSWORD` as deployment environment variables (not in Git). The app attempts email delivery after storing the hashed OTP challenge. The original Mule flow also used WhatsApp/SMS branches; those external providers are intentionally not called until their server-side credentials and consent/compliance configuration are supplied.
 
 ## Security
 
