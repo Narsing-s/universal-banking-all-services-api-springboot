@@ -4,6 +4,8 @@ ALTER TABLE bank_accounts ADD CONSTRAINT bank_accounts_status_check
   CHECK (status IN ('ACTIVE','INACTIVE','FROZEN','CLOSED'));
 
 ALTER TABLE banking_records ADD COLUMN IF NOT EXISTS external_reference VARCHAR(100);
+ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS aadhaar_hash CHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_accounts_aadhaar_hash ON bank_accounts(aadhaar_hash) WHERE aadhaar_hash IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_beneficiary_account_pair
   ON banking_records (account_number, (data->>'beneficiaryAccount'))
   WHERE record_type='BENEFICIARY' AND status <> 'DELETED';
