@@ -34,3 +34,12 @@ CREATE TABLE IF NOT EXISTS bank_idempotency_keys (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   expires_at TIMESTAMPTZ NOT NULL DEFAULT now()+interval '24 hours'
 );
+
+CREATE TABLE IF NOT EXISTS bank_upi_handles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_number VARCHAR(12) NOT NULL REFERENCES bank_accounts(account_number),
+  upi_id VARCHAR(100) NOT NULL UNIQUE,
+  status VARCHAR(12) NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','INACTIVE')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_upi_handles_account ON bank_upi_handles(account_number);
