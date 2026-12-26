@@ -123,14 +123,25 @@ public class BankingService {
         if(type.equals("LOAN")) {
             BigDecimal principal;
             try{principal=new BigDecimal(String.valueOf(body.get("loanAmount")));}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"loanAmount is required");}
-            int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenure",0)));
-            BigDecimal income=new BigDecimal(String.valueOf(body.getOrDefault("annualIncome","0")));
-            if(principal.signum()<=0||income.signum()<=0||months<1||months>360)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid loan amount, income or tenure");
-            BigDecimal rate=new BigDecimal(String.valueOf(body.getOrDefault("interestRate","10.5")));
+            int months;
+            try{months=Integer.parseInt(String.valueOf(body.getOrDefault("tenure",0)));}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"tenure must be a number of months");}
+            String loanType=String.valueOf(body.getOrDefault("loanType","")).toUpperCase(Locale.ROOT);
+            Map<String,BigDecimal> rates=Map.of("PERSONAL",new BigDecimal("12.5"),"HOME",new BigDecimal("8.5"),"VEHICLE",new BigDecimal("9.25"),"EDUCATION",new BigDecimal("7.5"),"GOLD",new BigDecimal("10.0"),"BUSINESS",new BigDecimal("13.5"));
+            if(principal.signum()<=0||months<1||months>360||!rates.containsKey(loanType))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid loan amount, supported loanType or tenure");
+            List<BigDecimal> salaries=db.query("SELECT (data->>'monthlySalary')::numeric FROM banking_records WHERE record_type='SALARY' AND account_number=? AND status='CREDITED' ORDER BY created_at DESC LIMIT 1",(rs,i)->rs.getBigDecimal(1),account);
+            if(salaries.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Salary details not available");
+            BigDecimal monthlySalary=salaries.get(0);
+            BigDecimal currentBalance=db.queryForObject("SELECT balance FROM bank_accounts WHERE account_number=?",BigDecimal.class,account);
+            if(monthlySalary.compareTo(new BigDecimal("20000"))<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Minimum salary should be 20000");
+            if(currentBalance.compareTo(new BigDecimal("5000"))<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Minimum account balance should be 5000");
+            if(principal.compareTo(monthlySalary.multiply(BigDecimal.valueOf(24)))>0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Requested loan exceeds eligibility (24 times monthly salary)");
+            Integer duplicate=db.queryForObject("SELECT count(*) FROM banking_records WHERE record_type='LOAN' AND account_number=? AND upper(data->>'loanType')=? AND status IN ('SUBMITTED','UNDER_REVIEW','APPROVED')",Integer.class,account,loanType);
+            if(duplicate!=null&&duplicate>0) throw new ResponseStatusException(HttpStatus.CONFLICT,"An active loan application already exists for this account and loan type");
+            BigDecimal rate=rates.get(loanType);
             double monthlyRate=rate.doubleValue()/1200d;
-            BigDecimal emi=monthlyRate==0?principal.divide(BigDecimal.valueOf(months),2,java.math.RoundingMode.HALF_UP):
-                BigDecimal.valueOf(principal.doubleValue()*monthlyRate*Math.pow(1+monthlyRate,months)/(Math.pow(1+monthlyRate,months)-1)).setScale(2,java.math.RoundingMode.HALF_UP);
-            body.put("interestRate",rate);body.put("emi",emi);body.put("totalRepayment",emi.multiply(BigDecimal.valueOf(months)).setScale(2,java.math.RoundingMode.HALF_UP));
+            BigDecimal emi=BigDecimal.valueOf(principal.doubleValue()*monthlyRate*Math.pow(1+monthlyRate,months)/(Math.pow(1+monthlyRate,months)-1)).setScale(2,java.math.RoundingMode.HALF_UP);
+            body.put("loanType",loanType);body.put("monthlySalary",monthlySalary);body.put("interestRate",rate);body.put("emi",emi);body.put("totalRepayment",emi.multiply(BigDecimal.valueOf(months)).setScale(2,java.math.RoundingMode.HALF_UP));
         }
         if(type.equals("FIXED_DEPOSIT")) {
             BigDecimal principal=amount(body);int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenureMonths",0)));
@@ -249,6 +260,26 @@ public class BankingService {
         }
         if(to.isBlank()||from.equals(to)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Valid source and beneficiary accounts are required");
         BigDecimal a=amount(b);
+        if("RTGS".equalsIgnoreCase(mode)&&a.compareTo(new BigDecimal("200000"))<0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Minimum RTGS transfer amount is INR 200,000");
+        if(!"UPI".equalsIgnoreCase(mode)) {
+            String ifsc=String.valueOf(b.getOrDefault("ifscCode","")).toUpperCase(Locale.ROOT);
+            if(!ifsc.matches("^[A-Z]{4}0[A-Z0-9]{6}$"))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A valid beneficiary IFSC code is required");
+            List<String> savedIfsc=db.query("SELECT data->>'ifscCode' FROM banking_records WHERE record_type='BENEFICIARY' AND account_number=? AND data->>'beneficiaryAccount'=? AND status<>'DELETED' ORDER BY created_at DESC LIMIT 1",(rs,i)->rs.getString(1),from,to);
+            if(!savedIfsc.isEmpty()&&!ifsc.equalsIgnoreCase(savedIfsc.get(0)))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"IFSC code does not match the saved beneficiary");
+        }
+        if("UPI".equalsIgnoreCase(mode)) {
+            BigDecimal daily=db.queryForObject("SELECT COALESCE(SUM(amount),0) FROM bank_transactions WHERE account_number=? AND transaction_type='UPI_TRANSFER_DEBIT' AND created_at::date=CURRENT_DATE",BigDecimal.class,from);
+            if(daily.add(a).compareTo(new BigDecimal("100000"))>0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Daily UPI transfer limit exceeded (INR 100,000)");
+        }
+        String clientReference=String.valueOf(b.getOrDefault("transactionId",b.getOrDefault("referenceId",""))).trim();
+        if(!clientReference.isBlank()) {
+            Integer duplicate=db.queryForObject("SELECT count(*) FROM bank_transactions WHERE reference_id=?",Integer.class,clientReference);
+            if(duplicate!=null&&duplicate>0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Duplicate transaction reference");
+        }
         List<String> ordered=new ArrayList<>(List.of(from,to)); Collections.sort(ordered);
         Map<String,BigDecimal> balances=new HashMap<>();
         for(String n:ordered){List<BigDecimal> r=db.query("SELECT balance FROM bank_accounts WHERE account_number=? AND status='ACTIVE' FOR UPDATE",(rs,i)->rs.getBigDecimal(1),n);if(r.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Active transfer account not found");balances.put(n,r.get(0));}
@@ -257,8 +288,9 @@ public class BankingService {
         db.update("UPDATE bank_accounts SET balance=?,updated_at=now() WHERE account_number=?",source,from);
         db.update("UPDATE bank_accounts SET balance=?,updated_at=now() WHERE account_number=?",target,to);
         UUID id=UUID.randomUUID();
-        db.update("INSERT INTO bank_transactions(transaction_id,account_number,transaction_type,amount,balance_after,reference_id,remarks) VALUES (?,?,?,?,?,?,?)",id,from,mode+"_TRANSFER_DEBIT",a,source,id.toString(),b.get("remarks"));
-        db.update("INSERT INTO bank_transactions(account_number,transaction_type,amount,balance_after,reference_id,remarks) VALUES (?,?,?,?,?,?)",to,mode+"_TRANSFER_CREDIT",a,target,id.toString(),b.get("remarks"));
+        String reference=clientReference.isBlank()?id.toString():clientReference;
+        db.update("INSERT INTO bank_transactions(transaction_id,account_number,transaction_type,amount,balance_after,reference_id,remarks) VALUES (?,?,?,?,?,?,?)",id,from,mode+"_TRANSFER_DEBIT",a,source,reference,b.get("remarks"));
+        db.update("INSERT INTO bank_transactions(account_number,transaction_type,amount,balance_after,reference_id,remarks) VALUES (?,?,?,?,?,?)",to,mode+"_TRANSFER_CREDIT",a,target,reference,b.get("remarks"));
         return Map.of("transactionId",id.toString(),"status","SUCCESS","amount",a,"timestamp",java.time.Instant.now().toString(),"message",mode+" demo transfer completed inside this application");
     }
 }
