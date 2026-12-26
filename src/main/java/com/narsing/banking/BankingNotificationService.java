@@ -17,7 +17,8 @@ public class BankingNotificationService {
 
     public boolean sendOtp(String to, String customerName, String purpose, String otp) {
         JavaMailSender sender = mailSenders.getIfAvailable();
-        if (sender == null || to == null || to.isBlank()) return false;
+        if (sender == null) { log.warn("OTP email not sent: JavaMailSender is unavailable; check MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD and mail auto-configuration."); return false; }
+        if (to == null || to.isBlank()) { log.warn("OTP email not sent: recipient address is blank."); return false; }
         try {
             SimpleMailMessage message = new SimpleMailMessage();
             message.setTo(to);
@@ -27,13 +28,15 @@ public class BankingNotificationService {
             sender.send(message);
             return true;
         } catch (RuntimeException ex) {
-            // Notification failure must not disclose the OTP or undo the stored challenge.
+            // Do not log message content, recipient, or OTP.
+            log.error("OTP email delivery failed: {}", ex.getMessage(), ex);
             return false;
         }
     }
     public boolean sendAccountCreatedNotice(String to, String customerName, String accountNumber, String bankName) {
         JavaMailSender sender = mailSenders.getIfAvailable();
-        if (sender == null || to == null || to.isBlank()) return false;
+        if (sender == null) { log.warn("Account-created email not sent: JavaMailSender is unavailable; check mail configuration."); return false; }
+        if (to == null || to.isBlank()) { log.warn("Account-created email not sent: recipient address is blank."); return false; }
         try {
             SimpleMailMessage message = new SimpleMailMessage();
             message.setTo(to);
@@ -48,14 +51,15 @@ public class BankingNotificationService {
             sender.send(message);
             return true;
         } catch (RuntimeException ex) {
-            // Email failure must not undo successful account creation.
+            log.error("Account-created email delivery failed: {}", ex.getMessage(), ex);
             return false;
         }
     }
 
     public boolean sendTransactionNotice(String to, String customerName, String transactionType, java.math.BigDecimal amount, java.math.BigDecimal balance, String accountNumber, String transactionId) {
         JavaMailSender sender = mailSenders.getIfAvailable();
-        if (sender == null || to == null || to.isBlank()) return false;
+        if (sender == null) { log.warn("Transaction email not sent: JavaMailSender is unavailable; check mail configuration."); return false; }
+        if (to == null || to.isBlank()) { log.warn("Transaction email not sent: recipient address is blank."); return false; }
         try {
             SimpleMailMessage message = new SimpleMailMessage();
             message.setTo(to);
@@ -69,7 +73,7 @@ public class BankingNotificationService {
             sender.send(message);
             return true;
         } catch (RuntimeException ex) {
-            // Notification errors must not reverse a committed banking transaction.
+            log.error("Transaction email delivery failed: {}", ex.getMessage(), ex);
             return false;
         }
     }
