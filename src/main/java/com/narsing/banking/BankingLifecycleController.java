@@ -18,7 +18,7 @@ public class BankingLifecycleController {
 
   private Map<String,Object> read(String type,String id){
     List<Map<String,Object>> rows=db.query("SELECT id,status,data,account_number,created_at FROM banking_records WHERE record_type=? AND id::text=? AND status<>'DELETED'",
-      (rs,i)->{Map<String,Object> m=mapper.readValue(rs.getString("data"),Map.class);m.put("id",rs.getObject("id").toString());m.put("status",rs.getString("status"));m.put("accountNumber",rs.getString("account_number"));return m;},type,id);
+      (rs,i)->{Map<String,Object> m;try{m=mapper.readValue(rs.getString("data"),Map.class);}catch(Exception ex){throw new java.sql.SQLException("Invalid stored JSON",ex);}m.put("id",rs.getObject("id").toString());m.put("status",rs.getString("status"));m.put("accountNumber",rs.getString("account_number"));return m;},type,id);
     if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,type+" not found");return rows.get(0);
   }
   private BigDecimal money(Object v){try{BigDecimal n=new BigDecimal(String.valueOf(v));if(n.signum()<=0)throw new Exception();return n;}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A positive amount is required");}}
