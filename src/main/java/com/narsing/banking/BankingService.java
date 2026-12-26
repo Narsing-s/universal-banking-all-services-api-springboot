@@ -215,11 +215,22 @@ public class BankingService {
         boolean emailSent=notifications.sendOtp(customers.get(0).get("email"),customers.get(0).get("name"),purpose,otp);
         return Map.of("status","SUCCESS","message",emailSent?"OTP sent successfully by email.":"OTP generated; email delivery is not configured or failed.","referenceId",referenceId,"emailStatus",emailSent?"SENT":"NOT_SENT","expiresInSeconds",300);
     }
+    @Transactional
     public Map<String,Object> verifyOtp(Map<String,Object> b) {
-        String mobile=String.valueOf(b.get("mobileNumber")), otp=String.valueOf(b.get("otp"));
-        List<UUID> ids=db.query("SELECT id FROM otp_challenges WHERE mobile_number=? AND status='PENDING' AND expires_at>now() AND otp_hash=crypt(?,otp_hash) ORDER BY created_at DESC LIMIT 1 FOR UPDATE",(rs,i)->(UUID)rs.getObject(1),mobile,otp);
-        if(ids.isEmpty()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid or expired OTP");
-        db.update("UPDATE otp_challenges SET status='VERIFIED',verified_at=now() WHERE id=?",ids.get(0));
+        String mobile=String.valueOf(b.getOrDefault("mobileNumber",""));
+        String otp=String.valueOf(b.getOrDefault("otp",""));
+        if(!mobile.matches("\\d{10}")||!otp.matches("\\d{6}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A valid 10-digit mobile number and 6-digit OTP are required");
+        List<Map<String,Object>> matches=db.query("SELECT id,status,expires_at FROM otp_challenges WHERE mobile_number=? AND otp_hash=crypt(?,otp_hash) ORDER BY created_at DESC LIMIT 1",
+            (rs,i)->Map.of("id",rs.getObject("id"),"status",rs.getString("status"),"expiresAt",rs.getTimestamp("expires_at").toInstant()),mobile,otp);
+        if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Invalid mobile number or OTP record not found");
+        Map<String,Object> challenge=matches.get(0);
+        if("VERIFIED".equals(challenge.get("status")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"OTP is already verified");
+        if(((java.time.Instant)challenge.get("expiresAt")).isBefore(java.time.Instant.now()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"OTP has expired. Please generate a new OTP");
+        int changed=db.update("UPDATE otp_challenges SET status='VERIFIED',verified_at=now() WHERE id=? AND status='PENDING' AND expires_at>now()",challenge.get("id"));
+        if(changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"OTP is no longer valid");
         return Map.of("status","SUCCESS","message","OTP verified successfully","verified",true);
     }
     public Map<String,Object> deleteRecord(String type,String id) {
