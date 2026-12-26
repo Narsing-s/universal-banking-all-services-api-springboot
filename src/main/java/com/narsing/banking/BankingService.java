@@ -42,8 +42,9 @@ public class BankingService {
           "createdAt",rs.getTimestamp("created_at").toInstant().toString()) : null, number);
     }
     public List<Map<String,Object>> accounts(String status) {
-        return db.query("SELECT account_number,full_name,mobile_number,email,bank_name,status,balance FROM bank_accounts "+(status==null?"":"WHERE status=?")+" ORDER BY created_at DESC",
-          (rs,i)->Map.of("accountNumber",rs.getString(1),"FullName",rs.getString(2),"mobileNumber",rs.getString(3),"email",rs.getString(4),"bankName",rs.getString(5),"status",rs.getString(6),"balance",rs.getBigDecimal(7)), status==null?new Object[]{}:new Object[]{status});
+        String sql="SELECT account_number,full_name,mobile_number,email,bank_name,status,balance FROM bank_accounts "+(status==null?"":"WHERE status=?")+" ORDER BY created_at DESC";
+        return status==null ? db.query(sql,(rs,i)->Map.of("accountNumber",rs.getString(1),"FullName",rs.getString(2),"mobileNumber",rs.getString(3),"email",rs.getString(4),"bankName",rs.getString(5),"status",rs.getString(6),"balance",rs.getBigDecimal(7)))
+          : db.query(sql,(rs,i)->Map.of("accountNumber",rs.getString(1),"FullName",rs.getString(2),"mobileNumber",rs.getString(3),"email",rs.getString(4),"bankName",rs.getString(5),"status",rs.getString(6),"balance",rs.getBigDecimal(7)),status);
     }
     public Map<String,Object> getAccount(String number) {
         Map<String,Object> result=account(number); if(result==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Account not found"); return result;
@@ -95,8 +96,9 @@ public class BankingService {
     }
     public List<Map<String,Object>> records(String type,String account) {
         if(!TYPES.contains(type)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported resource type");
-        return db.query("SELECT id,status,data,created_at FROM banking_records WHERE record_type=? AND (? IS NULL OR account_number=?) ORDER BY created_at DESC",
-          (rs,i)->{Map<String,Object> m=new LinkedHashMap<>(map(rs.getString("data")));m.put("id",rs.getObject("id").toString());m.put("status",rs.getString("status"));m.put("createdAt",rs.getTimestamp("created_at").toInstant().toString());return m;},type,account,account);
+        String sql="SELECT id,status,data,created_at FROM banking_records WHERE record_type=? "+(account==null?"":"AND account_number=?")+" ORDER BY created_at DESC";
+        return account==null ? db.query(sql,(rs,i)->{Map<String,Object> m=new LinkedHashMap<>(map(rs.getString("data")));m.put("id",rs.getObject("id").toString());m.put("status",rs.getString("status"));m.put("createdAt",rs.getTimestamp("created_at").toInstant().toString());return m;},type)
+          : db.query(sql,(rs,i)->{Map<String,Object> m=new LinkedHashMap<>(map(rs.getString("data")));m.put("id",rs.getObject("id").toString());m.put("status",rs.getString("status"));m.put("createdAt",rs.getTimestamp("created_at").toInstant().toString());return m;},type,account);
     }
     public Map<String,Object> record(String type,String id) {
         if(!TYPES.contains(type)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported resource type");
@@ -117,6 +119,12 @@ public class BankingService {
         if(ids.isEmpty()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid or expired OTP");
         db.update("UPDATE otp_challenges SET status='VERIFIED',verified_at=now() WHERE id=?",ids.get(0));
         return Map.of("status","SUCCESS","message","OTP verified successfully","verified",true);
+    }
+    public Map<String,Object> deleteRecord(String type,String id) {
+        if(!TYPES.contains(type)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported resource type");
+        int changed=db.update("UPDATE banking_records SET status='DELETED',updated_at=now() WHERE record_type=? AND id::text=? AND status<>'DELETED'",type,id);
+        if(changed==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Record not found");
+        return Map.of("message",type+" deleted successfully");
     }
     @Transactional
     public Map<String,Object> transfer(String mode,Map<String,Object> b) {
