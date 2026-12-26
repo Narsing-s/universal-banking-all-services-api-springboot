@@ -4,9 +4,12 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class BankingNotificationService {
+    private static final Logger log = LoggerFactory.getLogger(BankingNotificationService.class);
     private final ObjectProvider<JavaMailSender> mailSenders;
     public BankingNotificationService(ObjectProvider<JavaMailSender> mailSenders) {
         this.mailSenders = mailSenders;
