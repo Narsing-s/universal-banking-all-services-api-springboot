@@ -94,4 +94,24 @@ public class BankingLifecycleController {
   @PostMapping("/fixed-deposits/{depositId}/close") public Map<String,Object> closeFd(@PathVariable String depositId){return closeDeposit("FIXED_DEPOSIT",depositId);}
   @PostMapping("/recurring-deposits/{depositId}/close") public Map<String,Object> closeRd(@PathVariable String depositId){return closeDeposit("RECURRING_DEPOSIT",depositId);}
   private Map<String,Object> closeDeposit(String type,String id){Map<String,Object> d=read(type,id);db.update("UPDATE banking_records SET status='CLOSED',updated_at=now() WHERE record_type=? AND id::text=?",type,id);audit("DEPOSIT_CLOSED",type,id,String.valueOf(d.get("accountNumber")),Map.of());return Map.of("depositId",id,"status","CLOSED","message","Deposit closed in demo ledger; settlement calculation must be reviewed before production");}
+
+  @PostMapping("/upi/handles") public Map<String,Object> registerUpi(@RequestBody Map<String,Object> body){
+    String account=String.valueOf(body.getOrDefault("accountNumber",""));
+    String upi=String.valueOf(body.getOrDefault("upiId","")).trim().toLowerCase(Locale.ROOT);
+    if(!upi.matches("^[a-z0-9._-]{2,}@[a-z0-9.-]{2,}$"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid UPI ID");
+    List<String> existing=db.query("SELECT account_number FROM bank_accounts WHERE account_number=? AND status='ACTIVE'",(rs,i)->rs.getString(1),account);
+    if(existing.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Active account not found");
+    try{db.update("INSERT INTO bank_upi_handles(account_number,upi_id) VALUES (?,?)",account,upi);}
+    catch(org.springframework.dao.DuplicateKeyException ex){throw new ResponseStatusException(HttpStatus.CONFLICT,"UPI ID is already registered");}
+    return Map.of("accountNumber",account,"upiId",upi,"status","ACTIVE","message","UPI handle registered");
+  }
+  @GetMapping("/upi/handles") public List<Map<String,Object>> upiHandles(@RequestParam String accountNumber){
+    return db.query("SELECT id,upi_id,status,created_at FROM bank_upi_handles WHERE account_number=? ORDER BY created_at DESC",
+      (rs,i)->Map.of("id",rs.getObject(1).toString(),"upiId",rs.getString(2),"status",rs.getString(3),"createdAt",rs.getTimestamp(4).toInstant().toString()),accountNumber);
+  }
+  @DeleteMapping("/upi/handles/{id}") public Map<String,Object> deleteUpi(@PathVariable String id){
+    int n=db.update("UPDATE bank_upi_handles SET status='INACTIVE' WHERE id::text=? AND status='ACTIVE'",id);
+    if(n==0)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Active UPI handle not found");
+    return Map.of("message","UPI handle deactivated");
+  }
 }
