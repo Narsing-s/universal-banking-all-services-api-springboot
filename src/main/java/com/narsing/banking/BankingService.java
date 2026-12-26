@@ -156,6 +156,7 @@ public class BankingService {
             body.put("salaryDate",salaryDate);
             BigDecimal balance=creditForProduct(account,salary,"SALARY_CREDIT");
             body.put("status","CREDITED");body.put("transactionBalance",balance);
+            List<String> tx=db.query("SELECT transaction_id::text FROM bank_transactions WHERE account_number=? AND transaction_type='SALARY_CREDIT' ORDER BY created_at DESC LIMIT 1",(rs,i)->rs.getString(1),account);if(!tx.isEmpty())body.put("transactionId",tx.get(0));
         }
         UUID id=UUID.randomUUID();
         body.put("id",id.toString());
