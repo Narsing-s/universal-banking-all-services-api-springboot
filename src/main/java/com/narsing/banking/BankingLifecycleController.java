@@ -35,7 +35,7 @@ public class BankingLifecycleController {
   @PostMapping("/accounts/{accountNumber}/unfreeze") public Map<String,Object> unfreeze(@PathVariable String accountNumber){return accountStatus(accountNumber,"ACTIVE");}
   @PostMapping("/accounts/{accountNumber}/activate") public Map<String,Object> activate(@PathVariable String accountNumber){return accountStatus(accountNumber,"ACTIVE");}
   @PostMapping("/accounts/{accountNumber}/deactivate") public Map<String,Object> deactivate(@PathVariable String accountNumber){return accountStatus(accountNumber,"INACTIVE");}
-  @PostMapping("/accounts/{accountNumber}/close") public Map<String,Object> close(@PathVariable String accountNumber){
+  @PostMapping("/accounts/{accountNumber}/close") @org.springframework.transaction.annotation.Transactional public Map<String,Object> close(@PathVariable String accountNumber){
     List<BigDecimal> b=db.query("SELECT balance FROM bank_accounts WHERE account_number=? FOR UPDATE",(rs,i)->rs.getBigDecimal(1),accountNumber);
     if(b.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Account not found");
     if(b.get(0).signum()!=0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Account must have zero balance before closure");
@@ -54,7 +54,7 @@ public class BankingLifecycleController {
   }
   @GetMapping("/statements") public List<Map<String,Object>> statement(@RequestParam String accountNumber,@RequestParam(required=false) LocalDate from,@RequestParam(required=false) LocalDate to,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size){
     if(page<0||size<1||size>200)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid page or size");
-    return db.query("SELECT transaction_id,transaction_type,amount,balance_after,remarks,created_at FROM bank_transactions WHERE account_number=? AND (? IS NULL OR created_at>=?::date) AND (? IS NULL OR created_at<(?::date+interval '1 day')) ORDER BY created_at DESC LIMIT ? OFFSET ?",
+    return db.query("SELECT transaction_id,transaction_type,amount,balance_after,remarks,created_at FROM bank_transactions WHERE account_number=? AND (CAST(? AS date) IS NULL OR created_at>=CAST(? AS date)) AND (CAST(? AS date) IS NULL OR created_at<(CAST(? AS date)+interval '1 day')) ORDER BY created_at DESC LIMIT ? OFFSET ?",
       (rs,i)->Map.of("transactionId",rs.getObject(1).toString(),"type",rs.getString(2),"amount",rs.getBigDecimal(3),"balance",rs.getBigDecimal(4),"remarks",Objects.toString(rs.getString(5),""),"timestamp",rs.getTimestamp(6).toInstant().toString()),
       accountNumber,from,from,to,to,size,page*size);
   }
