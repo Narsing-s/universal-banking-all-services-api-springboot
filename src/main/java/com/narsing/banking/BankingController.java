@@ -28,7 +28,7 @@ public class BankingController {
     @GetMapping("/accounts/{accountNumber}/transactions") public List<Map<String,Object>> transactions(@PathVariable String accountNumber){return service.transactions(accountNumber);}
 
     @PostMapping("/payments/{mode:upi|imps|neft|rtgs}") public Map<String,Object> transfer(@PathVariable String mode,@RequestBody Map<String,Object>b){return service.transfer(mode.toUpperCase(Locale.ROOT),b);}
-    @PostMapping("/money-transfer") public Map<String,Object> moneyTransfer(@RequestBody Map<String,Object>b){return service.transfer("MONEY",b);}
+    @PostMapping("/money-transfer") public Map<String,Object> moneyTransfer(@RequestBody Map<String,Object>b){Map<String,Object> result=service.transfer("MONEY",b);service.createRecord("MONEY_TRANSFER",result,String.valueOf(b.get("fromAccount")));return result;}
     @GetMapping("/money-transfer") public List<Map<String,Object>> moneyTransfers(@RequestParam String accountNumber){return service.records("MONEY_TRANSFER",accountNumber);}
 
     @PostMapping("/cards") @ResponseStatus(HttpStatus.CREATED) public Map<String,Object> createCard(@RequestBody Map<String,Object>b){return service.createRecord("CARD",b,String.valueOf(b.get("accountNumber")));}
@@ -43,7 +43,7 @@ public class BankingController {
     @PostMapping("/beneficiaries") @ResponseStatus(HttpStatus.CREATED) public Map<String,Object> addBeneficiary(@RequestBody Map<String,Object>b){return service.createRecord("BENEFICIARY",b,String.valueOf(b.get("accountNumber")));}
     @GetMapping("/beneficiaries") public List<Map<String,Object>> beneficiaries(@RequestParam String accountNumber){return service.records("BENEFICIARY",accountNumber);}
     @GetMapping("/beneficiaries/{id}") public Map<String,Object> beneficiary(@PathVariable String id){return service.record("BENEFICIARY",id);}
-    @DeleteMapping("/beneficiaries/{id}") public Map<String,Object> deleteBeneficiary(@PathVariable String id){service.record("BENEFICIARY",id);return Map.of("message","Beneficiary lookup is valid; soft-delete endpoint is pending schema enhancement");}
+    @DeleteMapping("/beneficiaries/{id}") public Map<String,Object> deleteBeneficiary(@PathVariable String id){return service.deleteRecord("BENEFICIARY",id);}
     @PostMapping("/salary") @ResponseStatus(HttpStatus.CREATED) public Map<String,Object> salary(@RequestBody Map<String,Object>b){return service.createRecord("SALARY",b,String.valueOf(b.get("accountNumber")));}
     @GetMapping("/salary") public List<Map<String,Object>> salaries(@RequestParam String accountNumber){return service.records("SALARY",accountNumber);}
     @GetMapping("/salary/{salaryId}") public Map<String,Object> salaryById(@PathVariable String salaryId){return service.record("SALARY",salaryId);}
