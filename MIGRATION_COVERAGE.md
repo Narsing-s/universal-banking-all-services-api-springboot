@@ -17,7 +17,7 @@ Source of truth: `Narsing-s/universal-banking-all-services-api`, RAML contract a
 | POST /accounts/{accountNumber}/deposit | same | Transactional credit |
 | POST /accounts/{accountNumber}/withdraw | same | Transactional debit + insufficient-funds check |
 | GET /accounts/{accountNumber}/transactions | same | Transaction ledger |
-| POST /payments/{upi,imps,neft,rtgs} | same | Internal-only demonstration transfer; no external rails |
+| POST /payments/{upi,imps,neft,rtgs} | same | Internal ledger transfer; active source/beneficiary checks, IFSC validation for bank rails, RTGS INR 200,000 minimum, daily outgoing transfer cap for UPI, optional duplicate reference protection; no external rails |
 | POST/GET /cards | same | Card application/list persistence |
 | POST/GET /loans; GET /loans/{applicationId} | same | Loan application persistence/detail |
 | POST/GET /fixed-deposits | same | FD request/list persistence |
@@ -40,7 +40,7 @@ Source of truth: `Narsing-s/universal-banking-all-services-api`, RAML contract a
 
 The source Mule implementation includes account creation with duplicate customer checks and email notification; beneficiary creation with account existence/duplicate checks plus email/WhatsApp; card creation with customer/account lookup and notification; deposit/withdraw with balance mutation and email/SMS/WhatsApp; FD/RD balance sufficiency and maturity handling; loan checks using salary/income and EMI; money transfer source/beneficiary/balance checks; OTP expiry/verification; salary duplicate-credit checks; and channel-specific UPI/IMPS/NEFT/RTGS flows.
 
-The Spring Boot code must be treated as a development migration until every DataWeave transformation, status code, notification side effect and database query has been checked against the original XML and test fixtures. Existing JSONB record storage is still a transitional persistence model for product resources. Generic JSONB persistence is not a substitute for a full production ledger, KYC, card processor, loan servicing or real payment network integration.
+The Spring Boot code must be treated as a development migration until every DataWeave transformation, status code, notification side effect and database query has been checked against the original XML and test fixtures. The transfer implementation has now ported the main Mule UPI daily-limit and RTGS minimum checks, and loan application salary/balance/24x salary/duplicate loan-type rules. The original Mule XML files remain the detailed reference for response payload and notification parity. Existing JSONB record storage is still a transitional persistence model for product resources. Generic JSONB persistence is not a substitute for a full production ledger, KYC, card processor, loan servicing or real payment network integration.
 
 ## Security boundary
 
