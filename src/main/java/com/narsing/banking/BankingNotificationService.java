@@ -28,4 +28,24 @@ public class BankingNotificationService {
             return false;
         }
     }
+    public boolean sendTransactionNotice(String to, String customerName, String transactionType, java.math.BigDecimal amount, java.math.BigDecimal balance, String accountNumber, String transactionId) {
+        JavaMailSender sender = mailSenders.getIfAvailable();
+        if (sender == null || to == null || to.isBlank()) return false;
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setTo(to);
+            String type = transactionType == null ? "BANKING" : transactionType.replace('_', ' ');
+            message.setSubject(type + " successful - Universal Banking");
+            message.setText("Dear " + customerName + ",\n\nYour " + type.toLowerCase()
+                + " transaction was completed successfully.\n\nAccount: " + accountNumber
+                + "\nTransaction ID: " + transactionId + "\nAmount: INR " + amount
+                + "\nAvailable balance: INR " + balance
+                + "\n\nNever share your OTP, PIN or CVV.\n\nUniversal Banking Customer Care");
+            sender.send(message);
+            return true;
+        } catch (RuntimeException ex) {
+            // Notification errors must not reverse a committed banking transaction.
+            return false;
+        }
+    }
 }
