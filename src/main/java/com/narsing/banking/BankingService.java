@@ -88,6 +88,8 @@ public class BankingService {
         String type=deposit?"DEPOSIT":"WITHDRAWAL";
         UUID id=UUID.randomUUID();
         db.update("INSERT INTO bank_transactions(transaction_id,account_number,transaction_type,amount,balance_after,remarks) VALUES (?,?,?,?,?,?)",id,n,type,a,next,body.get("remarks"));
+        Map<String,Object> customer=getAccount(n);
+        notifications.sendTransactionNotice(Objects.toString(customer.get("email"),""),Objects.toString(customer.get("FullName"),"Customer"),type,a,next,n,id.toString());
         return Map.of("accountNumber",n,"transactionId",id.toString(),"type",type,"amount",a,"balance",next,"timestamp",java.time.Instant.now().toString());
     }
     public List<Map<String,Object>> transactions(String n) {
@@ -170,7 +172,7 @@ public class BankingService {
         if(type.equals("SALARY")) {
             BigDecimal salary=amount(Map.of("amount",body.getOrDefault("monthlySalary",0)));
             String salaryDate=String.valueOf(body.getOrDefault("salaryDate",LocalDate.now().toString()));
-            Integer duplicate=db.queryForObject("SELECT count(*) FROM banking_records WHERE record_type='SALARY' AND account_number=? AND data->>'employerName'=? AND left(data->>'salaryDate',7)=left(?,7) AND status<>'DELETED'",Integer.class,account,String.valueOf(body.getOrDefault("employerName","")),salaryDate);
+            Integer duplicate=db.queryForObject("SELECT count(*) FROM banking_records WHERE record_type='SALARY' AND account_number=? AND left(data->>'salaryDate',7)=left(?,7) AND status<>'DELETED'",Integer.class,account,salaryDate);
             if(duplicate!=null&&duplicate>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Salary already credited for this month");
             body.put("salaryDate",salaryDate);
             BigDecimal balance=creditForProduct(account,salary,"SALARY_CREDIT");
@@ -189,6 +191,10 @@ public class BankingService {
         }
         db.update("INSERT INTO banking_records(id,record_type,account_number,status,data) VALUES (?,?,?,?,?::jsonb)",id,type,account,status,encode(body));
         Map<String,Object> result=new LinkedHashMap<>(body);result.put("id",id.toString());result.put("status",type.equals("SALARY")?"CREDITED":status);result.put("message",type+" request created successfully");
+        if(type.equals("SALARY")) {
+            Map<String,Object> customer=getAccount(account);
+            notifications.sendTransactionNotice(Objects.toString(customer.get("email"),""),Objects.toString(customer.get("FullName"),"Customer"),"SALARY_CREDIT",new BigDecimal(String.valueOf(body.get("monthlySalary"))),new BigDecimal(String.valueOf(body.get("transactionBalance"))),account,Objects.toString(body.get("transactionId"),id.toString()));
+        }
         return result;
     }
     private void debitForProduct(String account,BigDecimal amount,String kind) {
