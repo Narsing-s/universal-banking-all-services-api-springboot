@@ -3,6 +3,7 @@ package com.narsing.banking;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -18,9 +19,10 @@ import java.util.*;
 public class BankingService {
     private final JdbcTemplate db;
     private final ObjectMapper json;
+    private final BankingNotificationService notifications;
     private final SecureRandom random = new SecureRandom();
     private static final Set<String> TYPES = Set.of("CARD","LOAN","FIXED_DEPOSIT","RECURRING_DEPOSIT","BENEFICIARY","MONEY_TRANSFER","SALARY");
-    public BankingService(JdbcTemplate db, ObjectMapper json) { this.db = db; this.json = json; }
+    public BankingService(JdbcTemplate db, ObjectMapper json, BankingNotificationService notifications) { this.db = db; this.json = json; this.notifications = notifications; }
 
     private String encode(Object value) {
         try { return json.writeValueAsString(value); }
@@ -199,12 +201,19 @@ public class BankingService {
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Record not found"); return rows.get(0);
     }
     public Map<String,Object> generateOtp(Map<String,Object> b) {
-        String mobile=String.valueOf(b.get("mobileNumber")); String purpose=String.valueOf(b.getOrDefault("purpose","LOGIN"));
-        if(!mobile.matches("\\d{10,15}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid mobile number");
+        String mobile=String.valueOf(b.getOrDefault("mobileNumber",""));
+        String purpose=String.valueOf(b.getOrDefault("purpose","LOGIN")).toUpperCase(Locale.ROOT);
+        if(!mobile.matches("\\d{10}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"mobileNumber must contain 10 digits");
+        if(!Set.of("LOGIN","ACCOUNT_CREATION","PASSWORD_RESET","MONEY_TRANSFER").contains(purpose))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported OTP purpose");
+        List<Map<String,String>> customers=db.query("SELECT full_name,email FROM bank_accounts WHERE mobile_number=? AND status='ACTIVE'",
+            (rs,i)->Map.of("name",rs.getString("full_name"),"email",rs.getString("email")),mobile);
+        if(customers.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Invalid mobile number. Customer not found.");
         String otp=String.format("%06d",random.nextInt(1_000_000));
-        // OTP is never returned from the public API. Integrate a verified SMS/email provider to deliver it.
+        String referenceId="OTP"+java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))+String.format("%03d",random.nextInt(1000));
         db.update("INSERT INTO otp_challenges(mobile_number,otp_hash,purpose,expires_at) VALUES (?,crypt(?,gen_salt('bf')),?,now()+interval '5 minutes')",mobile,otp,purpose);
-        return Map.of("status","SUCCESS","message","OTP generated. Configure an SMS/email provider to deliver it.","expiresInSeconds",300);
+        boolean emailSent=notifications.sendOtp(customers.get(0).get("email"),customers.get(0).get("name"),purpose,otp);
+        return Map.of("status","SUCCESS","message",emailSent?"OTP sent successfully by email.":"OTP generated; email delivery is not configured or failed.","referenceId",referenceId,"emailStatus",emailSent?"SENT":"NOT_SENT","expiresInSeconds",300);
     }
     public Map<String,Object> verifyOtp(Map<String,Object> b) {
         String mobile=String.valueOf(b.get("mobileNumber")), otp=String.valueOf(b.get("otp"));
