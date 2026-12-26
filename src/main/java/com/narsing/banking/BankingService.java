@@ -140,7 +140,7 @@ public class BankingService {
             body.put("maturityAmount",maturity);body.put("maturityDate",LocalDate.now().plusMonths(months).toString());body.put("interestRate",new BigDecimal("6.5"));body.put("interestPayout",payout);
         }
         if(type.equals("RECURRING_DEPOSIT")) {
-            BigDecimal monthly=money(body.containsKey("monthlyAmount")?Map.of("amount",body.get("monthlyAmount")):Map.of());
+            BigDecimal monthly=amount(body.containsKey("monthlyAmount")?Map.of("amount",body.get("monthlyAmount")):Map.of());
             int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenureMonths",0)));
             if(months<1||months>120)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"RD tenure must be 1-120 months");
             debitForProduct(account,monthly,"RECURRING_DEPOSIT_FIRST_INSTALLMENT");
@@ -149,7 +149,7 @@ public class BankingService {
             body.put("maturityAmount",maturity);body.put("maturityDate",LocalDate.now().plusMonths(months).toString());body.put("installmentsPaid",1);body.put("totalInstallments",months);body.put("interestRate",new BigDecimal("7.0"));
         }
         if(type.equals("SALARY")) {
-            BigDecimal salary=money(Map.of("amount",body.getOrDefault("monthlySalary",0)));
+            BigDecimal salary=amount(Map.of("amount",body.getOrDefault("monthlySalary",0)));
             String salaryDate=String.valueOf(body.getOrDefault("salaryDate",LocalDate.now().toString()));
             Integer duplicate=db.queryForObject("SELECT count(*) FROM banking_records WHERE record_type='SALARY' AND account_number=? AND data->>'employerName'=? AND left(data->>'salaryDate',7)=left(?,7) AND status<>'DELETED'",Integer.class,account,String.valueOf(body.getOrDefault("employerName","")),salaryDate);
             if(duplicate!=null&&duplicate>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Salary already credited for this month");
