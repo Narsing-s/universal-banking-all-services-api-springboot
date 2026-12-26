@@ -160,6 +160,14 @@ public class BankingService {
         }
         UUID id=UUID.randomUUID();
         body.put("id",id.toString());
+        switch(type){
+            case "LOAN" -> body.put("applicationId",id.toString());
+            case "CARD" -> body.put("cardId",id.toString());
+            case "FIXED_DEPOSIT","RECURRING_DEPOSIT" -> body.put("depositId",id.toString());
+            case "BENEFICIARY" -> body.put("beneficiaryId",id.toString());
+            case "SALARY" -> body.put("salaryId",id.toString());
+            default -> { }
+        }
         db.update("INSERT INTO banking_records(id,record_type,account_number,status,data) VALUES (?,?,?,?,?::jsonb)",id,type,account,status,encode(body));
         Map<String,Object> result=new LinkedHashMap<>(body);result.put("id",id.toString());result.put("status",type.equals("SALARY")?"CREDITED":status);result.put("message",type+" request created successfully");
         return result;
