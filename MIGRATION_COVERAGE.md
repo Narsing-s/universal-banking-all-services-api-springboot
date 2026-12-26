@@ -29,18 +29,18 @@ Source of truth: `Narsing-s/universal-banking-all-services-api`, RAML contract a
 
 ## Additional endpoints introduced
 
-- Account lifecycle: freeze, unfreeze, activate, deactivate, close.
+- Account lifecycle: freeze, unfreeze, activate, deactivate, close. Aadhaar is stored only as a SHA-256 duplicate-check hash, not as the raw identifier.
 - Transaction inquiry: GET /transactions/{transactionId}; paginated/date-filtered GET /statements.
 - Loan eligibility estimate, EMI repayment schedule and repayment record.
 - Card block, unblock and activate.
-- FD/RD closure workflow.
-- Audit event storage and uniqueness constraints for duplicate beneficiaries and monthly salary credits.
+- FD/RD closure workflow; opening an FD/RD checks and debits the account for the initial funding amount and records a ledger movement. Maturity estimates are demonstration formulas, not bank-approved product rates.
+- UPI handle registration/list/deactivation for internal UPI demo routing.\n- Audit event storage and uniqueness constraints for duplicate beneficiaries and monthly salary credits. Salary credits post a ledger movement and reject a duplicate employer/month.
 
 ## Flow-by-flow migration notes
 
 The source Mule implementation includes account creation with duplicate customer checks and email notification; beneficiary creation with account existence/duplicate checks plus email/WhatsApp; card creation with customer/account lookup and notification; deposit/withdraw with balance mutation and email/SMS/WhatsApp; FD/RD balance sufficiency and maturity handling; loan checks using salary/income and EMI; money transfer source/beneficiary/balance checks; OTP expiry/verification; salary duplicate-credit checks; and channel-specific UPI/IMPS/NEFT/RTGS flows.
 
-The Spring Boot code must be treated as a development migration until the remaining domain rules and notification adapters are verified against the original XML and test fixtures. Generic JSONB persistence is not a substitute for a full production ledger, KYC, card processor, loan servicing or real payment network integration.
+The Spring Boot code must be treated as a development migration until every DataWeave transformation, status code, notification side effect and database query has been checked against the original XML and test fixtures. Existing JSONB record storage is still a transitional persistence model for product resources. Generic JSONB persistence is not a substitute for a full production ledger, KYC, card processor, loan servicing or real payment network integration.
 
 ## Security boundary
 
