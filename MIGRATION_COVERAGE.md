@@ -7,7 +7,7 @@ Source of truth: `Narsing-s/universal-banking-all-services-api`, RAML contract a
 | MuleSoft route | Spring Boot route | Implementation |
 |---|---|---|
 | GET /health | GET /health | Health response |
-| POST /auth/otp/generate | POST /auth/otp/generate | OTP challenge hash + expiry; delivery adapter pending |
+| POST /auth/otp/generate | POST /auth/otp/generate | Validates active customer + purpose, stores bcrypt-hashed OTP with 5-minute expiry, attempts configured SMTP email delivery; email status returned without exposing OTP |
 | POST /auth/otp/verify | POST /auth/otp/verify | OTP verification |
 | POST /accounts | POST /accounts | Account creation |
 | GET /accounts | GET /accounts | Status-filtered listing |
