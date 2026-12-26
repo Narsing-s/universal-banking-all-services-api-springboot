@@ -28,6 +28,28 @@ public class BankingNotificationService {
             return false;
         }
     }
+    public boolean sendAccountCreatedNotice(String to, String customerName, String accountNumber, String bankName) {
+        JavaMailSender sender = mailSenders.getIfAvailable();
+        if (sender == null || to == null || to.isBlank()) return false;
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setTo(to);
+            message.setSubject("Your bank account has been created - Universal Banking");
+            message.setText("Dear " + customerName + ",\n\n"
+                + "Your bank account has been created successfully.\n\n"
+                + "Bank: " + bankName + "\n"
+                + "Account Number: " + accountNumber + "\n"
+                + "Account Status: ACTIVE\n\n"
+                + "Please keep your account details confidential. Never share your OTP, PIN or CVV with anyone.\n\n"
+                + "Thank you for choosing Universal Banking.");
+            sender.send(message);
+            return true;
+        } catch (RuntimeException ex) {
+            // Email failure must not undo successful account creation.
+            return false;
+        }
+    }
+
     public boolean sendTransactionNotice(String to, String customerName, String transactionType, java.math.BigDecimal amount, java.math.BigDecimal balance, String accountNumber, String transactionId) {
         JavaMailSender sender = mailSenders.getIfAvailable();
         if (sender == null || to == null || to.isBlank()) return false;
