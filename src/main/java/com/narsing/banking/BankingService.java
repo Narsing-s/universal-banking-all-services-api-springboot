@@ -271,7 +271,7 @@ public class BankingService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"IFSC code does not match the saved beneficiary");
         }
         if("UPI".equalsIgnoreCase(mode)) {
-            BigDecimal daily=db.queryForObject("SELECT COALESCE(SUM(amount),0) FROM bank_transactions WHERE account_number=? AND transaction_type='UPI_TRANSFER_DEBIT' AND created_at::date=CURRENT_DATE",BigDecimal.class,from);
+            BigDecimal daily=db.queryForObject("SELECT COALESCE(SUM(amount),0) FROM bank_transactions WHERE account_number=? AND transaction_type LIKE '%TRANSFER_DEBIT' AND created_at::date=CURRENT_DATE",BigDecimal.class,from);
             if(daily.add(a).compareTo(new BigDecimal("100000"))>0)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Daily UPI transfer limit exceeded (INR 100,000)");
         }
