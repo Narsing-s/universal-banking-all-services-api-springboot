@@ -87,16 +87,94 @@ public class BankingService {
         return db.query("SELECT transaction_id,account_number,transaction_type,amount,balance_after,remarks,created_at FROM bank_transactions WHERE account_number=? ORDER BY created_at DESC",
           (rs,i)->Map.of("transactionId",rs.getObject(1).toString(),"accountNumber",rs.getString(2),"type",rs.getString(3),"amount",rs.getBigDecimal(4),"balance",rs.getBigDecimal(5),"remarks",Objects.toString(rs.getString(6),""),"timestamp",rs.getTimestamp(7).toInstant().toString()),n);
     }
-    public Map<String,Object> createRecord(String type,Map<String,Object> body,String account) {
+    @Transactional
+    public Map<String,Object> createRecord(String type,Map<String,Object> request,String account) {
         if(!TYPES.contains(type)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported resource type");
-        String status=type.equals("LOAN")?"SUBMITTED":type.equals("CARD")?"PENDING":"ACTIVE";
+        if(account==null||account.isBlank()||"null".equals(account)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"accountNumber is required");
+        getAccount(account);
+        Map<String,Object> body=new LinkedHashMap<>(request);
+        String status=type.equals("LOAN")?"UNDER_REVIEW":type.equals("CARD")?"PENDING":"ACTIVE";
+
+        if(type.equals("BENEFICIARY")) {
+            String target=String.valueOf(body.getOrDefault("beneficiaryAccount",""));
+            String ifsc=String.valueOf(body.getOrDefault("ifscCode","")).toUpperCase(Locale.ROOT);
+            if(target.isBlank()||target.equals(account)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A different beneficiary account is required");
+            if(!ifsc.matches("^[A-Z]{4}0[A-Z0-9]{6}$")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid IFSC code");
+            Integer duplicate=db.queryForObject("SELECT count(*) FROM banking_records WHERE record_type='BENEFICIARY' AND account_number=? AND data->>'beneficiaryAccount'=? AND status<>'DELETED'",Integer.class,account,target);
+            if(duplicate!=null&&duplicate>0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Beneficiary already exists");
+            body.put("ifscCode",ifsc);
+        }
+        if(type.equals("CARD")) {
+            String cardType=String.valueOf(body.getOrDefault("cardType","")).toUpperCase(Locale.ROOT);
+            String network=String.valueOf(body.getOrDefault("network","")).toUpperCase(Locale.ROOT);
+            if(!Set.of("DEBIT","CREDIT").contains(cardType)||!Set.of("VISA","MASTERCARD","RUPAY").contains(network))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid card type or network");
+            body.put("cardType",cardType);body.put("network",network);
+            body.put("maskedCardNumber","XXXX XXXX XXXX "+String.format("%04d",random.nextInt(10000)));
+        }
+        if(type.equals("LOAN")) {
+            BigDecimal principal;
+            try{principal=new BigDecimal(String.valueOf(body.get("loanAmount")));}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"loanAmount is required");}
+            int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenure",0)));
+            BigDecimal income=new BigDecimal(String.valueOf(body.getOrDefault("annualIncome","0")));
+            if(principal.signum()<=0||income.signum()<=0||months<1||months>360)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid loan amount, income or tenure");
+            BigDecimal rate=new BigDecimal(String.valueOf(body.getOrDefault("interestRate","10.5")));
+            double monthlyRate=rate.doubleValue()/1200d;
+            BigDecimal emi=monthlyRate==0?principal.divide(BigDecimal.valueOf(months),2,java.math.RoundingMode.HALF_UP):
+                BigDecimal.valueOf(principal.doubleValue()*monthlyRate*Math.pow(1+monthlyRate,months)/(Math.pow(1+monthlyRate,months)-1)).setScale(2,java.math.RoundingMode.HALF_UP);
+            body.put("interestRate",rate);body.put("emi",emi);body.put("totalRepayment",emi.multiply(BigDecimal.valueOf(months)).setScale(2,java.math.RoundingMode.HALF_UP));
+        }
+        if(type.equals("FIXED_DEPOSIT")) {
+            BigDecimal principal=amount(body);int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenureMonths",0)));
+            if(principal.compareTo(new BigDecimal("1000"))<0||months<1||months>120)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"FD minimum is 1000 and tenure must be 1-120 months");
+            String payout=String.valueOf(body.getOrDefault("interestPayout","MATURITY"));
+            if(!Set.of("MONTHLY","QUARTERLY","MATURITY").contains(payout))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid interest payout");
+            debitForProduct(account,principal,"FIXED_DEPOSIT_OPEN");
+            BigDecimal maturity=principal.multiply(BigDecimal.ONE.add(new BigDecimal("0.065").multiply(BigDecimal.valueOf(months)).divide(BigDecimal.valueOf(1200),8,java.math.RoundingMode.HALF_UP))).setScale(2,java.math.RoundingMode.HALF_UP);
+            body.put("maturityAmount",maturity);body.put("maturityDate",LocalDate.now().plusMonths(months).toString());body.put("interestRate",new BigDecimal("6.5"));body.put("interestPayout",payout);
+        }
+        if(type.equals("RECURRING_DEPOSIT")) {
+            BigDecimal monthly=money(body.containsKey("monthlyAmount")?Map.of("amount",body.get("monthlyAmount")):Map.of());
+            int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenureMonths",0)));
+            if(months<1||months>120)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"RD tenure must be 1-120 months");
+            debitForProduct(account,monthly,"RECURRING_DEPOSIT_FIRST_INSTALLMENT");
+            BigDecimal invested=monthly.multiply(BigDecimal.valueOf(months));
+            BigDecimal maturity=invested.multiply(new BigDecimal("1.035")).setScale(2,java.math.RoundingMode.HALF_UP);
+            body.put("maturityAmount",maturity);body.put("maturityDate",LocalDate.now().plusMonths(months).toString());body.put("installmentsPaid",1);body.put("totalInstallments",months);body.put("interestRate",new BigDecimal("7.0"));
+        }
+        if(type.equals("SALARY")) {
+            BigDecimal salary=money(Map.of("amount",body.getOrDefault("monthlySalary",0)));
+            String salaryDate=String.valueOf(body.getOrDefault("salaryDate",LocalDate.now().toString()));
+            Integer duplicate=db.queryForObject("SELECT count(*) FROM banking_records WHERE record_type='SALARY' AND account_number=? AND data->>'employerName'=? AND left(data->>'salaryDate',7)=left(?,7) AND status<>'DELETED'",Integer.class,account,String.valueOf(body.getOrDefault("employerName","")),salaryDate);
+            if(duplicate!=null&&duplicate>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Salary already credited for this month");
+            body.put("salaryDate",salaryDate);
+            BigDecimal balance=creditForProduct(account,salary,"SALARY_CREDIT");
+            body.put("status","CREDITED");body.put("transactionBalance",balance);
+        }
         UUID id=UUID.randomUUID();
+        body.put("id",id.toString());
         db.update("INSERT INTO banking_records(id,record_type,account_number,status,data) VALUES (?,?,?,?,?::jsonb)",id,type,account,status,encode(body));
-        Map<String,Object> result=new LinkedHashMap<>(body); result.put("id",id.toString()); result.put("status",status); result.put("message",type+" request created successfully"); return result;
+        Map<String,Object> result=new LinkedHashMap<>(body);result.put("id",id.toString());result.put("status",type.equals("SALARY")?"CREDITED":status);result.put("message",type+" request created successfully");
+        return result;
+    }
+    private void debitForProduct(String account,BigDecimal amount,String kind) {
+        List<BigDecimal> rows=db.query("SELECT balance FROM bank_accounts WHERE account_number=? AND status='ACTIVE' FOR UPDATE",(rs,i)->rs.getBigDecimal(1),account);
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Active account not found");
+        BigDecimal next=rows.get(0).subtract(amount);if(next.signum()<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Insufficient balance");
+        db.update("UPDATE bank_accounts SET balance=?,updated_at=now() WHERE account_number=?",next,account);
+        db.update("INSERT INTO bank_transactions(account_number,transaction_type,amount,balance_after,remarks) VALUES (?,?,?,?,?)",account,kind,amount,next,kind);
+    }
+    private BigDecimal creditForProduct(String account,BigDecimal amount,String kind) {
+        List<BigDecimal> rows=db.query("SELECT balance FROM bank_accounts WHERE account_number=? AND status='ACTIVE' FOR UPDATE",(rs,i)->rs.getBigDecimal(1),account);
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Active account not found");
+        BigDecimal next=rows.get(0).add(amount);
+        db.update("UPDATE bank_accounts SET balance=?,updated_at=now() WHERE account_number=?",next,account);
+        db.update("INSERT INTO bank_transactions(account_number,transaction_type,amount,balance_after,remarks) VALUES (?,?,?,?,?)",account,kind,amount,next,kind);
+        return next;
     }
     public List<Map<String,Object>> records(String type,String account) {
         if(!TYPES.contains(type)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported resource type");
-        String sql="SELECT id,status,data,created_at FROM banking_records WHERE record_type=? "+(account==null?"":"AND account_number=?")+" ORDER BY created_at DESC";
+        String sql="SELECT id,status,data,created_at FROM banking_records WHERE record_type=? AND status<>'DELETED' "+(account==null?"":"AND account_number=?")+" ORDER BY created_at DESC";
         return account==null ? db.query(sql,(rs,i)->{Map<String,Object> m=new LinkedHashMap<>(map(rs.getString("data")));m.put("id",rs.getObject("id").toString());m.put("status",rs.getString("status"));m.put("createdAt",rs.getTimestamp("created_at").toInstant().toString());return m;},type)
           : db.query(sql,(rs,i)->{Map<String,Object> m=new LinkedHashMap<>(map(rs.getString("data")));m.put("id",rs.getObject("id").toString());m.put("status",rs.getString("status"));m.put("createdAt",rs.getTimestamp("created_at").toInstant().toString());return m;},type,account);
     }
