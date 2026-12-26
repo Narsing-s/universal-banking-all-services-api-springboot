@@ -1,0 +1,1109 @@
+#%RAML 1.0
+title: universal-banking-all-services-sapi
+version: v1
+
+protocols: [HTTP, HTTPS]
+
+mediaType: 
+- application/json
+- application/xml
+
+types:
+  Account:
+    type: object
+    properties:
+      accountNumber: string
+      FullName: string
+      dateOfBirth: date-only
+      mobileNumber: string
+      email: string
+      address: string
+      status:
+        type: string
+        enum: [ACTIVE, INACTIVE]
+      balance: number
+    example:
+      accountNumber: "875896587456"
+      FullName: "Narsing Rao"
+      dateOfBirth: "1998-05-12"
+      mobileNumber: "9876543210"
+      email: "narsingbeesetti22@gmail.com"
+      address: "Andhra Pradesh, India"
+      status: "ACTIVE"
+      balance: 5000
+  WhatsappMessageResponse:
+    type: object
+    properties:
+      status:
+        type: string
+        enum: [SUCCESS, FAILED]
+      message:
+        type: string
+
+  CreateAccountRequest:
+    type: object
+    properties:
+      FullName: string
+      dateOfBirth: date-only
+      mobileNumber: string
+      email: string
+      address: string
+    example:
+      FullName: "Narsing Rao"
+      dateOfBirth: "1998-05-12"
+      mobileNumber: "9876543210"
+      email: "narsingbeesetti22@gmail.com"
+      address: "Andhra Pradesh, India"
+  HealthResponse:
+    type: object
+    properties:
+      status:
+        type: string
+        enum: [UP, DOWN]
+      message:
+        type: string
+      service:
+        type: string
+      version:
+        type: string
+      timestamp:
+        type: datetime
+  GenerateOTPRequest:
+    type: object
+    properties:
+      mobileNumber:
+        type: string
+        pattern: '^[0-9]{10}$'
+      purpose:
+        type: string
+        enum: [LOGIN, ACCOUNT_CREATION, PASSWORD_RESET, MONEY_TRANSFER]
+    example:
+      mobileNumber: "9876543210"
+      purpose: "LOGIN"
+
+  VerifyOTPRequest:
+    type: object
+    properties:
+      mobileNumber:
+        type: string
+      otp:
+        type: string
+        minLength: 6
+        maxLength: 6
+
+  OTPResponse:
+    type: object
+    properties:
+      status:
+        type: string
+        enum: [SUCCESS, FAILED]
+      message:
+        type: string
+      referenceId?:
+        type: string
+    example:
+      status: "SUCCESS"
+      message: "OTP sent successfully"
+      referenceId: "OTP202608040001"
+
+  VerifyOTPResponse:
+    type: object
+    properties:
+      status:
+        type: string
+        enum: [SUCCESS, FAILED]
+      message:
+        type: string
+      verified:
+        type: boolean
+    example:
+      status: "SUCCESS"
+      message: "OTP verified successfully"
+      verified: true
+  AmountRequest:
+    type: object
+    properties:
+      amount:
+        type: number
+        minimum: 1
+    example:
+      amount: 1000
+
+  MessageResponse:
+    type: object
+    properties:
+      message: string
+    example:
+      message: "Operation completed successfully"
+
+  Transaction:
+    type: object
+    properties:
+      accountNumber: string
+      type: string
+      amount: number
+      balance: number
+      timestamp: datetime
+    example:
+      accountNumber: "878585974586"
+      type: "DEPOSIT"
+      amount: 1000
+      balance: 6000
+      timestamp: "2026-04-23T10:15:30Z"
+
+  TransferRequest:
+    type: object
+    properties:
+      fromAccount:
+        type: string
+      beneficiaryAccount:
+        type: string
+      beneficiaryName:
+        type: string
+      ifscCode:
+        type: string
+      amount:
+        type: number
+        minimum: 1
+      remarks?:
+        type: string
+    example:
+      fromAccount: "123456789012"
+      beneficiaryAccount: "987654321012"
+      beneficiaryName: "Rahul Kumar"
+      ifscCode: "SBIN0001234"
+      amount: 5000
+      remarks: "Rent"
+
+  MoneyTransferResponse:
+    type: object
+    properties:
+      transactionId: string
+      status:
+        type: string
+        enum: [SUCCESS, FAILED, PENDING]
+      message: string
+      timestamp: datetime
+
+  UPITransferRequest:
+    type: object
+    properties:
+      fromAccount:
+        type: string
+      upiId:
+        type: string
+      amount:
+        type: number
+      remarks?:
+        type: string
+    example:
+      fromAccount: "123456789012"
+      upiId: "rahul@ybl"
+      amount: 1000
+      remarks: "Dinner"
+
+  CardRequest:
+    type: object
+    properties:
+      accountNumber: string
+      cardType:
+        type: string
+        enum: [DEBIT, CREDIT]
+      network:
+        type: string
+        enum: [VISA, MASTERCARD, RUPAY]
+    example:
+      accountNumber: "123456789012"
+      cardType: "DEBIT"
+      network: "RUPAY"
+
+  LoanApplication:
+    type: object
+    properties:
+      accountNumber: string
+      loanType:
+        type: string
+        enum:
+          - PERSONAL
+          - HOME
+          - VEHICLE
+          - EDUCATION
+          - GOLD
+          - BUSINESS
+      loanAmount: number
+      tenure: integer
+      annualIncome: number
+    example:
+      accountNumber: "123456789012"
+      loanType: "PERSONAL"
+      loanAmount: 500000
+      tenure: 36
+      annualIncome: 800000
+
+  LoanResponse:
+    type: object
+    properties:
+      applicationId:
+        type: string
+      status:
+        type: string
+        enum:
+          - SUBMITTED
+          - APPROVED
+          - REJECTED
+          - UNDER_REVIEW
+      message:
+        type: string
+
+  FixedDepositRequest:
+    type: object
+    properties:
+      accountNumber:
+        type: string
+      amount:
+        type: number
+        minimum: 1000
+      tenureMonths:
+        type: integer
+      interestPayout:
+        type: string
+        enum: [MONTHLY, QUARTERLY, MATURITY]
+    example:
+      accountNumber: "123456789012"
+      amount: 100000
+      tenureMonths: 12
+      interestPayout: "MATURITY"
+
+  RecurringDepositRequest:
+    type: object
+    properties:
+      accountNumber:
+        type: string
+      monthlyAmount:
+        type: number
+      tenureMonths:
+        type: integer
+    example:
+      accountNumber: "123456789012"
+      monthlyAmount: 5000
+      tenureMonths: 24
+
+  DepositResponse:
+    type: object
+    properties:
+      depositId:
+        type: string
+      status:
+        type: string
+        enum: [CREATED, ACTIVE, CLOSED]
+      maturityAmount:
+        type: number
+      maturityDate:
+        type: date-only
+      message:
+        type: string
+
+  BeneficiaryRequest:
+    type: object
+    properties:
+      accountNumber:
+        type: string
+      beneficiaryName:
+        type: string
+      beneficiaryAccount:
+        type: string
+      ifscCode:
+        type: string
+        pattern: "^[A-Z]{4}0[A-Z0-9]{6}$"
+      bankName:
+        type: string
+      nickname?:
+        type: string
+    example:
+      accountNumber: "123456789012"
+      beneficiaryName: "Rahul Kumar"
+      beneficiaryAccount: "987654321012"
+      ifscCode: "SBIN0001234"
+      bankName: "SBI"
+      nickname: "Rahul"
+
+  MoneyTransferRequest:
+    type: object
+    properties:
+      fromAccount:
+        type: string
+      beneficiaryId:
+        type: string
+      transferMode:
+        type: string
+        enum: [IMPS, NEFT, RTGS, UPI]
+      amount:
+        type: number
+      remarks?:
+        type: string
+    example:
+      fromAccount: "123456789012"
+      beneficiaryId: "BEN10001"
+      transferMode: "IMPS"
+      amount: 5000
+      remarks: "Monthly Rent"
+
+  TransferResponse:
+    type: object
+    properties:
+      transactionId:
+        type: string
+      status:
+        type: string
+        enum: [SUCCESS, FAILED, PENDING]
+      amount:
+        type: number
+      timestamp:
+        type: datetime
+      message:
+        type: string
+  SalaryRequest:
+    type: object
+    properties:
+      accountNumber:
+        type: string
+        minLength: 12
+        maxLength: 12
+      employerName:
+        type: string
+        minLength: 2
+        maxLength: 100
+      monthlySalary:
+        type: number
+        minimum: 1
+      salaryDate:
+        type: date-only
+      remarks?:
+        type: string
+    example:
+      accountNumber: "123456789012"
+      employerName: "TCS"
+      monthlySalary: 85000
+      salaryDate: "2026-08-01"
+      remarks: "August Salary"
+
+  SalaryResponse:
+    type: object
+    properties:
+      salaryId:
+        type: string
+      accountNumber:
+        type: string
+      employerName:
+        type: string
+      monthlySalary:
+        type: number
+      salaryDate:
+        type: date-only
+      status:
+        type: string
+        enum: [CREDITED, PENDING, FAILED]
+      message:
+        type: string
+      transactionId:
+        type: string
+    example:
+      salaryId: "SAL10001"
+      accountNumber: "123456789012"
+      employerName: "TCS"
+      monthlySalary: 85000
+      salaryDate: "2026-08-01"
+      status: "CREDITED"
+      transactionId: "TXN987654321"
+      message: "Salary credited successfully"
+
+/health:
+  get:
+    description: Checks whether the API is running and healthy.
+    responses:
+      200:
+        body:
+          application/json:
+            type: HealthResponse
+            example:
+              status: "UP"
+              message: "universal-banking-services-api is running successfully."
+              service: "universal-banking-services-api"
+              version: "1.0.0"
+              timestamp: "2026-07-19T11:30:00Z"
+/auth:
+
+  /otp:
+
+    /generate:
+      post:
+        description: Generate and send OTP to registered mobile number.
+        body:
+          application/json:
+            type: GenerateOTPRequest
+
+        responses:
+          200:
+            body:
+              application/json:
+                type: OTPResponse
+
+          400:
+            body:
+              application/json:
+                example:
+                  status: "FAILED"
+                  message: "Invalid mobile number."
+
+    /verify:
+      post:
+        description: Verify OTP entered by customer.
+        body:
+          application/json:
+            type: VerifyOTPRequest
+
+        responses:
+          200:
+            body:
+              application/json:
+                type: VerifyOTPResponse
+
+          400:
+            body:
+              application/json:
+                example:
+                  status: "FAILED"
+                  message: "Invalid OTP."
+
+          401:
+            body:
+              application/json:
+                example:
+                  status: "FAILED"
+                  message: "OTP expired."
+
+/accounts:
+
+  post:
+    queryParameters:
+      aadhaarNumber:
+        type: string
+        required: true
+        minLength: 12
+        maxLength: 12
+        example: "123456789012"
+
+      bankName:
+        type: string
+        required: true
+        enum: [
+HDFC,
+SBI,
+APGVB,
+AXIS,
+ICICI,
+YES,
+KOTAK MAHINDRA,
+UNION BANK OF INDIA,
+BANK OF BARODA,
+PUNJAB NATIONAL,
+CANARA,
+INDIAN,
+UCO,
+CENTRAL BANK OF INDIA,
+IOB,
+FEDERAL,
+INDUSIND,
+APGB,
+SAPTAGIRI GRAMEENA,
+APCOB,
+DCCBS
+]
+        example: "SBI"
+
+    body:
+      application/json:
+        type: CreateAccountRequest
+
+    responses:
+      201:
+        body:
+          application/json:
+            type: MessageResponse
+            example:
+              message: "Account created successfully"
+
+      400:
+        body:
+          application/json:
+            type: MessageResponse
+            example:
+              message: "Invalid request data"
+
+  get:
+    queryParameters:
+      status:
+        type: string
+        enum: [ACTIVE, INACTIVE]
+        example: "ACTIVE"
+
+    responses:
+      200:
+        body:
+          application/json:
+            type: Account[]
+            example:
+              - accountNumber: "845895698885"
+                FullName: "Narsing Rao"
+                dateOfBirth: "1998-05-12"
+                mobileNumber: "9876543210"
+                email: "narsingbeesetti22@gmail.com"
+                address: "Andhra Pradesh, India"
+                status: "ACTIVE"
+                balance: 5000
+
+  /{accountNumber}:
+
+    uriParameters:
+      accountNumber:
+        type: string
+        example: "874589874588"
+
+    get:
+      responses:
+        200:
+          body:
+            application/json:
+              type: Account
+        404:
+          body:
+            application/json:
+              type: MessageResponse
+              example:
+                message: "Account not found"
+
+    patch:
+      body:
+        application/json:
+          type: object
+          properties:
+            FullName:
+              type: string
+              required: false
+            mobileNumber:
+              type: string
+              required: true
+            address:
+              type: string
+              required: false
+            email:
+              type: string
+              required: true
+          example:
+            FullName: "Updated Name"
+            mobileNumber: "9876543210"
+            address: "Updated Address"
+            email: "narsingbeesetti22@gmail.com"
+
+      responses:
+        200:
+          body:
+            application/json:
+              type: MessageResponse
+              example:
+                message: "Account updated successfully"
+
+    delete:
+      responses:
+        200:
+          body:
+            application/json:
+              type: MessageResponse
+              example:
+                message: "Account deleted successfully"
+
+    /deposit:
+      post:
+        body:
+          application/json:
+            type: AmountRequest
+        responses:
+          200:
+            body:
+              application/json:
+                type: Transaction
+
+    /withdraw:
+      post:
+        body:
+          application/json:
+            type: AmountRequest
+        responses:
+          200:
+            body:
+              application/json:
+                type: Transaction
+          400:
+            body:
+              application/json:
+                type: MessageResponse
+                example:
+                  message: "Insufficient balance"
+
+    /transactions:
+      get:
+        description: Get transaction history
+        responses:
+          200:
+            body:
+              application/json:
+                type: Transaction[]
+                example:
+                  - accountNumber: "874586875842"
+                    type: "DEPOSIT"
+                    amount: 1000
+                    balance: 6000
+                    timestamp: "2026-04-23T10:15:30Z"
+
+/assistance/whatsapp:
+  post:
+    description: Sends a WhatsApp message to the specified mobile number.
+
+    queryParameters:
+      token:
+        type: string
+        required: true
+        description: UltraMsg API token used for authentication.
+        example: "abc123xyz"
+
+    body:
+      application/json:
+        type: object
+        properties:
+          mobileNumber:
+            type: string
+            required: true
+            description: Recipient mobile number with country code.
+            pattern: '^[0-9]{10,15}$'
+            example: "919876543210"
+
+          message:
+            type: string
+            required: true
+            minLength: 1
+            maxLength: 4096
+            description: WhatsApp message to send.
+            example: "Hello, I need help with my account."
+
+        example:
+          mobileNumber: "919876543210"
+          message: "Hello, I need help with my account."
+
+    responses:
+      200:
+        description: WhatsApp message sent successfully.
+        body:
+          application/json:
+            type: WhatsappMessageResponse
+            example:
+              status: "SUCCESS"
+              message: "Message sent via WhatsApp successfully"
+
+      400:
+        description: Invalid request.
+        body:
+          application/json:
+            example:
+              status: "FAILED"
+              message: "Invalid mobile number or message."
+
+      401:
+        description: Unauthorized.
+        body:
+          application/json:
+            example:
+              status: "FAILED"
+              message: "Invalid or missing token."
+
+      500:
+        description: Internal server error.
+        body:
+          application/json:
+            example:
+              status: "FAILED"
+              message: "Unable to send WhatsApp message."
+/payments/imps:
+  post:
+    description: Transfer money instantly using IMPS.
+    body:
+      application/json:
+        type: TransferRequest
+    responses:
+      200:
+        body:
+          application/json:
+            type: TransferResponse
+/payments/neft:
+  post:
+    description: Transfer money using NEFT.
+    body:
+      application/json:
+        type: TransferRequest
+    responses:
+      200:
+        body:
+          application/json:
+            type: TransferResponse
+/payments/rtgs:
+  post:
+    description: Transfer money using RTGS.
+    body:
+      application/json:
+        type: TransferRequest
+    responses:
+      200:
+        body:
+          application/json:
+            type: TransferResponse
+/payments/upi:
+  post:
+    description: Transfer money using UPI.
+    body:
+      application/json:
+        type: UPITransferRequest
+    responses:
+      200:
+        body:
+          application/json:
+            type: TransferResponse
+/cards:
+  post:
+    description: Apply for a new Debit/Credit card.
+    body:
+      application/json:
+        type: CardRequest
+    responses:
+      201:
+        body:
+          application/json:
+            example:
+              message: "Card application submitted successfully."
+
+  get:
+    description: Get all cards linked to an account.
+    queryParameters:
+      accountNumber:
+        type: string
+        required: true
+
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              - cardNumber: "XXXX XXXX XXXX 1234"
+                cardType: "DEBIT"
+                network: "RUPAY"
+                status: "ACTIVE"
+/loans:
+  post:
+    description: Apply for a loan.
+    body:
+      application/json:
+        type: LoanApplication
+    responses:
+      201:
+        body:
+          application/json:
+            type: LoanResponse
+
+  get:
+    description: Get all loans of a customer.
+    queryParameters:
+      accountNumber:
+        type: string
+        required: true
+
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              - applicationId: "LN10001"
+                loanType: "PERSONAL"
+                loanAmount: 500000
+                status: "APPROVED"
+/loans/{applicationId}:
+  uriParameters:
+    applicationId:
+      type: string
+
+  get:
+    description: Get loan application details.
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              applicationId: "LN10001"
+              loanType: "PERSONAL"
+              loanAmount: 500000
+              tenure: 36
+              interestRate: 10.5
+              emi: 16134
+              status: "APPROVED"
+/fixed-deposits:
+
+  post:
+    description: Open a Fixed Deposit.
+    body:
+      application/json:
+        type: FixedDepositRequest
+
+    responses:
+      201:
+        body:
+          application/json:
+            type: DepositResponse
+
+  get:
+    description: Get all Fixed Deposits.
+    queryParameters:
+      accountNumber:
+        type: string
+        required: true
+
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              - depositId: "FD10001"
+                amount: 100000
+                tenureMonths: 12
+                status: "ACTIVE"
+/recurring-deposits:
+
+  post:
+    description: Open a Recurring Deposit.
+    body:
+      application/json:
+        type: RecurringDepositRequest
+
+    responses:
+      201:
+        body:
+          application/json:
+            type: DepositResponse
+
+  get:
+    description: Get all Recurring Deposits.
+    queryParameters:
+      accountNumber:
+        type: string
+        required: true
+
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              - depositId: "RD10001"
+                monthlyAmount: 5000
+                tenureMonths: 24
+                status: "ACTIVE"
+/beneficiaries:
+
+  post:
+    description: Add a new beneficiary.
+    body:
+      application/json:
+        type: BeneficiaryRequest
+
+    responses:
+      201:
+        body:
+          application/json:
+            example:
+              beneficiaryId: "BEN10001"
+              message: "Beneficiary added successfully."
+
+  get:
+    description: Get all beneficiaries.
+    queryParameters:
+      accountNumber:
+        type: string
+        required: true
+
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              - beneficiaryId: "BEN10001"
+                beneficiaryName: "Rahul Kumar"
+                accountNumber: "987654321012"
+                bankName: "SBI"
+                status: "ACTIVE"
+/beneficiaries/{beneficiaryId}:
+
+  uriParameters:
+    beneficiaryId:
+      type: string
+
+  get:
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              beneficiaryId: "BEN10001"
+              beneficiaryName: "Rahul Kumar"
+              accountNumber: "987654321012"
+              ifscCode: "SBIN0001234"
+
+  delete:
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              message: "Beneficiary deleted successfully."
+/money-transfer:
+
+  post:
+    description: Transfer money to a registered beneficiary.
+    body:
+      application/json:
+        type: MoneyTransferRequest
+
+    responses:
+      200:
+        body:
+          application/json:
+            type: TransferResponse
+
+  get:
+    description: Get money transfer history.
+    queryParameters:
+      accountNumber:
+        type: string
+        required: true
+
+    responses:
+      200:
+        body:
+          application/json:
+            example:
+              - transactionId: "TXN10001"
+                transferMode: "IMPS"
+                amount: 5000
+                status: "SUCCESS"
+                timestamp: "2026-08-04T10:30:00Z"
+/salary:
+
+  post:
+    description: Credit monthly salary to customer account.
+
+    body:
+      application/json:
+        type: SalaryRequest
+
+    responses:
+      201:
+        body:
+          application/json:
+            type: SalaryResponse
+
+      400:
+        body:
+          application/json:
+            type: MessageResponse
+            example:
+              message: "Invalid salary request."
+
+      404:
+        body:
+          application/json:
+            type: MessageResponse
+            example:
+              message: "Account not found."
+
+      409:
+        body:
+          application/json:
+            type: MessageResponse
+            example:
+              message: "Salary already credited for this month."
+
+      500:
+        body:
+          application/json:
+            type: MessageResponse
+            example:
+              message: "Internal server error."
+
+  get:
+    description: Get salary history.
+
+    queryParameters:
+      accountNumber:
+        type: string
+        required: true
+
+      year:
+        type: integer
+        required: false
+        example: 2026
+
+      month:
+        type: integer
+        required: false
+        minimum: 1
+        maximum: 12
+
+    responses:
+      200:
+        body:
+          application/json:
+            type: SalaryResponse[]
+            example:
+              - salaryId: "SAL10001"
+                accountNumber: "123456789012"
+                employerName: "TCS"
+                monthlySalary: 85000
+                salaryDate: "2026-08-01"
+                transactionId: "TXN987654321"
+                status: "CREDITED"
+                message: "Salary credited successfully"
+
+              - salaryId: "SAL10002"
+                accountNumber: "123456789012"
+                employerName: "TCS"
+                monthlySalary: 85000
+                salaryDate: "2026-09-01"
+                transactionId: "TXN987654321"
+                status: "CREDITED"
+                message: "Salary credited successfully"
+/salary/{salaryId}:
+
+  uriParameters:
+    salaryId:
+      type: string
+      example: "SAL10001"
+
+  get:
+    description: Get salary transaction details.
+
+    responses:
+      200:
+        body:
+          application/json:
+            type: SalaryResponse
+
+      404:
+        body:
+          application/json:
+            type: MessageResponse
+            example:
+              message: "Salary record not found"
