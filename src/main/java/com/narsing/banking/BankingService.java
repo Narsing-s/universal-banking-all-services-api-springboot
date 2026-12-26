@@ -145,21 +145,24 @@ public class BankingService {
         }
         if(type.equals("FIXED_DEPOSIT")) {
             BigDecimal principal=amount(body);int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenureMonths",0)));
-            if(principal.compareTo(new BigDecimal("1000"))<0||months<1||months>120)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"FD minimum is 1000 and tenure must be 1-120 months");
-            String payout=String.valueOf(body.getOrDefault("interestPayout","MATURITY"));
+            if(months<1||months>120)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"FD tenure must be 1-120 months");
+            String payout=String.valueOf(body.getOrDefault("interestPayout","MATURITY")).toUpperCase(Locale.ROOT);
             if(!Set.of("MONTHLY","QUARTERLY","MATURITY").contains(payout))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid interest payout");
+            BigDecimal rate=months<=12?new BigDecimal("6.5"):months<=24?new BigDecimal("6.75"):new BigDecimal("7.0");
             debitForProduct(account,principal,"FIXED_DEPOSIT_OPEN");
-            BigDecimal maturity=principal.multiply(BigDecimal.ONE.add(new BigDecimal("0.065").multiply(BigDecimal.valueOf(months)).divide(BigDecimal.valueOf(1200),8,java.math.RoundingMode.HALF_UP))).setScale(2,java.math.RoundingMode.HALF_UP);
-            body.put("maturityAmount",maturity);body.put("maturityDate",LocalDate.now().plusMonths(months).toString());body.put("interestRate",new BigDecimal("6.5"));body.put("interestPayout",payout);
+            BigDecimal maturity=principal.add(principal.multiply(rate).multiply(BigDecimal.valueOf(months)).divide(new BigDecimal("1200"),2,java.math.RoundingMode.HALF_UP));
+            body.put("maturityAmount",maturity);body.put("maturityDate",LocalDate.now().plusMonths(months).toString());body.put("interestRate",rate);body.put("interestPayout",payout);
         }
         if(type.equals("RECURRING_DEPOSIT")) {
             BigDecimal monthly=amount(body.containsKey("monthlyAmount")?Map.of("amount",body.get("monthlyAmount")):Map.of());
             int months=Integer.parseInt(String.valueOf(body.getOrDefault("tenureMonths",0)));
             if(months<1||months>120)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"RD tenure must be 1-120 months");
-            debitForProduct(account,monthly,"RECURRING_DEPOSIT_FIRST_INSTALLMENT");
+            BigDecimal rate=months<=12?new BigDecimal("6.5"):months<=24?new BigDecimal("6.75"):months<=36?new BigDecimal("7.0"):months<=60?new BigDecimal("7.25"):new BigDecimal("7.5");
             BigDecimal invested=monthly.multiply(BigDecimal.valueOf(months));
-            BigDecimal maturity=invested.multiply(new BigDecimal("1.035")).setScale(2,java.math.RoundingMode.HALF_UP);
-            body.put("maturityAmount",maturity);body.put("maturityDate",LocalDate.now().plusMonths(months).toString());body.put("installmentsPaid",1);body.put("totalInstallments",months);body.put("interestRate",new BigDecimal("7.0"));
+            BigDecimal maturity=invested.add(invested.multiply(rate).divide(new BigDecimal("100"),2,java.math.RoundingMode.HALF_UP));
+            body.put("monthlyAmount",monthly);body.put("maturityAmount",maturity);body.put("maturityDate",LocalDate.now().plusMonths(months).toString());
+            body.put("startDate",LocalDate.now().toString());body.put("nextInstallmentDate",LocalDate.now().plusMonths(1).toString());
+            body.put("installmentsPaid",0);body.put("totalInstallments",months);body.put("interestRate",rate);
         }
         if(type.equals("SALARY")) {
             BigDecimal salary=amount(Map.of("amount",body.getOrDefault("monthlySalary",0)));
