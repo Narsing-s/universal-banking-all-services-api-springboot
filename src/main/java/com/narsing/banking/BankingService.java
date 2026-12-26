@@ -64,7 +64,11 @@ public class BankingService {
           db.update("INSERT INTO bank_accounts(account_number,full_name,date_of_birth,mobile_number,email,address,bank_name,aadhaar_hash) VALUES (?,?,?,?,?,?,?,?)",
             number,body.get("FullName"),LocalDate.parse(body.get("dateOfBirth").toString()),body.get("mobileNumber"),body.get("email"),body.get("address"),bank,aadhaarHash);
         } catch(DuplicateKeyException e) { throw new ResponseStatusException(HttpStatus.CONFLICT,"Account already exists"); }
-        return Map.of("message","Account created successfully","accountNumber",number);
+        String customerName=Objects.toString(body.get("FullName"),"Customer");
+        String customerEmail=Objects.toString(body.get("email"),"");
+        boolean emailSent=notifications.sendAccountCreatedNotice(customerEmail,customerName,number,bank);
+        return Map.of("message","Account created successfully","accountNumber",number,
+            "emailStatus",emailSent?"SENT":"NOT_SENT");
     }
     public Map<String,Object> updateAccount(String n,Map<String,Object> b) {
         getAccount(n);
