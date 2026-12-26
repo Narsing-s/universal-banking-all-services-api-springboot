@@ -54,16 +54,32 @@ public class BankingService {
     public Map<String,Object> createAccount(Map<String,Object> body,String aadhaar,String bank) {
         if(aadhaar==null||!aadhaar.matches("\\d{12}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"aadhaarNumber must contain 12 digits");
         for(String field:List.of("FullName","dateOfBirth","mobileNumber","email")) if(body.get(field)==null||body.get(field).toString().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,field+" is required");
-        if(!String.valueOf(body.get("mobileNumber")).matches("\\d{10}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"mobileNumber must contain 10 digits");
+        String mobile=String.valueOf(body.get("mobileNumber")).trim();
+        String email=String.valueOf(body.get("email")).trim();
+        if(!mobile.matches("\\d{10}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"mobileNumber must contain 10 digits");
+        if(!email.matches("^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"email must be a valid email address");
+        body.put("mobileNumber",mobile);
+        body.put("email",email);
         String aadhaarHash;
         try{byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest(aadhaar.getBytes(java.nio.charset.StandardCharsets.UTF_8));aadhaarHash=java.util.HexFormat.of().formatHex(digest);}catch(Exception e){throw new IllegalStateException(e);}
-        Integer duplicate=db.queryForObject("SELECT count(*) FROM bank_accounts WHERE aadhaar_hash=? OR lower(email)=lower(?) OR mobile_number=?",Integer.class,aadhaarHash,body.get("email"),body.get("mobileNumber"));
-        if(duplicate!=null&&duplicate>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Customer already exists with this Aadhaar, email or mobile number");
+        Integer aadhaarDuplicate=db.queryForObject("SELECT count(*) FROM bank_accounts WHERE aadhaar_hash=?",Integer.class,aadhaarHash);
+        if(aadhaarDuplicate!=null&&aadhaarDuplicate>0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This Aadhaar number is already registered.");
+        Integer emailDuplicate=db.queryForObject("SELECT count(*) FROM bank_accounts WHERE lower(trim(email))=lower(?)",Integer.class,email);
+        if(emailDuplicate!=null&&emailDuplicate>0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This email address is already registered.");
+        Integer mobileDuplicate=db.queryForObject("SELECT count(*) FROM bank_accounts WHERE trim(mobile_number)=?",Integer.class,mobile);
+        if(mobileDuplicate!=null&&mobileDuplicate>0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This mobile number is already registered.");
         String number=String.format("%012d",random.nextLong(1_000_000_000_000L));
         try {
           db.update("INSERT INTO bank_accounts(account_number,full_name,date_of_birth,mobile_number,email,address,bank_name,aadhaar_hash) VALUES (?,?,?,?,?,?,?,?)",
             number,body.get("FullName"),LocalDate.parse(body.get("dateOfBirth").toString()),body.get("mobileNumber"),body.get("email"),body.get("address"),bank,aadhaarHash);
-        } catch(DuplicateKeyException e) { throw new ResponseStatusException(HttpStatus.CONFLICT,"Account already exists"); }
+        } catch(DuplicateKeyException e) {
+          throw new ResponseStatusException(HttpStatus.CONFLICT,
+              "Aadhaar, email, mobile number, or generated account number conflicts with an existing record. Check the customer details and retry.");
+        }
         String customerName=Objects.toString(body.get("FullName"),"Customer");
         String customerEmail=Objects.toString(body.get("email"),"");
         boolean emailSent=notifications.sendAccountCreatedNotice(customerEmail,customerName,number,bank);
