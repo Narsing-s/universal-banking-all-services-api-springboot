@@ -254,7 +254,7 @@ public class BankingService {
         if(customers.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Invalid mobile number. Customer not found.");
         String otp=String.format("%06d",random.nextInt(1_000_000));
         String referenceId="OTP"+java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))+String.format("%03d",random.nextInt(1000));
-        db.update("INSERT INTO otp_challenges(mobile_number,otp_hash,purpose,expires_at) VALUES (?,crypt(?,gen_salt('bf')),?,now()+interval '5 minutes')",mobile,otp,purpose);
+        db.update("INSERT INTO otp_challenges(mobile_number,otp_hash,purpose,expires_at) VALUES (?,extensions.crypt(?,extensions.gen_salt('bf')),?,now()+interval '5 minutes')",mobile,otp,purpose);
         boolean emailSent=notifications.sendOtp(customers.get(0).get("email"),customers.get(0).get("name"),purpose,otp);
         return Map.of("status","SUCCESS","message",emailSent?"OTP sent successfully by email.":"OTP generated; email delivery is not configured or failed.","referenceId",referenceId,"emailStatus",emailSent?"SENT":"NOT_SENT","expiresInSeconds",300);
     }
@@ -264,7 +264,7 @@ public class BankingService {
         String otp=String.valueOf(b.getOrDefault("otp",""));
         if(!mobile.matches("\\d{10}")||!otp.matches("\\d{6}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A valid 10-digit mobile number and 6-digit OTP are required");
-        List<Map<String,Object>> matches=db.query("SELECT id,status,expires_at FROM otp_challenges WHERE mobile_number=? AND otp_hash=crypt(?,otp_hash) ORDER BY created_at DESC LIMIT 1",
+        List<Map<String,Object>> matches=db.query("SELECT id,status,expires_at FROM otp_challenges WHERE mobile_number=? AND otp_hash=extensions.crypt(?,otp_hash) ORDER BY created_at DESC LIMIT 1",
             (rs,i)->Map.of("id",rs.getObject("id"),"status",rs.getString("status"),"expiresAt",rs.getTimestamp("expires_at").toInstant()),mobile,otp);
         if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Invalid mobile number or OTP record not found");
         Map<String,Object> challenge=matches.get(0);
