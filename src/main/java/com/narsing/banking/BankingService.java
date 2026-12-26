@@ -99,7 +99,7 @@ public class BankingService {
         if(account==null||account.isBlank()||"null".equals(account)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"accountNumber is required");
         getAccount(account);
         Map<String,Object> body=new LinkedHashMap<>(request);
-        String status=type.equals("LOAN")?"UNDER_REVIEW":type.equals("CARD")?"PENDING":"ACTIVE";
+        String status=type.equals("LOAN")?"UNDER_REVIEW":type.equals("CARD")?"PENDING":type.equals("SALARY")?"CREDITED":"ACTIVE";
 
         if(type.equals("BENEFICIARY")) {
             String target=String.valueOf(body.getOrDefault("beneficiaryAccount",""));
@@ -213,6 +213,7 @@ public class BankingService {
     @Transactional
     public Map<String,Object> transfer(String mode,Map<String,Object> b) {
         String from=String.valueOf(b.get("fromAccount")); String to=String.valueOf(b.getOrDefault("beneficiaryAccount",""));
+        if(to.isBlank() && b.get("upiId")!=null) { List<String> handles=db.query("SELECT account_number FROM bank_upi_handles WHERE lower(upi_id)=lower(?) AND status='ACTIVE'",(rs,i)->rs.getString(1),b.get("upiId").toString()); if(!handles.isEmpty()) to=handles.get(0); }
         if(to.isBlank() && b.get("beneficiaryId")!=null) {
           List<String> found=db.query("SELECT data->>'beneficiaryAccount' FROM banking_records WHERE record_type='BENEFICIARY' AND id::text=?",(rs,i)->rs.getString(1),b.get("beneficiaryId").toString());
           if(!found.isEmpty()) to=found.get(0);
