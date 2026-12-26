@@ -83,3 +83,36 @@ Build/test: `mvn clean verify`
 ## Security
 
 Never commit database passwords, Supabase secret/service-role keys, OTPs, SMTP app passwords, payment credentials or customer data. Use environment variables or a secrets manager. Do not expose the PostgreSQL connection string in browser code. Use synthetic test data only.
+
+## Expanded banking operations
+
+The original RAML routes remain in the API catalogue above. Additional routes are available:
+
+| Capability | Endpoint |
+|---|---|
+| Account lifecycle | `POST /accounts/{accountNumber}/freeze`, `/unfreeze`, `/activate`, `/deactivate`, `/close` |
+| Transaction lookup | `GET /transactions/{transactionId}` |
+| Statements | `GET /statements?accountNumber=...&from=YYYY-MM-DD&to=YYYY-MM-DD&page=0&size=50` |
+| Loan affordability | `POST /loans/eligibility` |
+| Loan schedule | `GET /loans/{applicationId}/repayment-schedule` |
+| Record a loan repayment | `POST /loans/{applicationId}/repayments` |
+| Card lifecycle | `POST /cards/{cardId}/block`, `/unblock`, `/activate` |
+| Deposit closure | `POST /fixed-deposits/{depositId}/close`, `POST /recurring-deposits/{depositId}/close` |
+| UPI handle management | `POST/GET /upi/handles`, `DELETE /upi/handles/{id}` |
+
+### Business rules added in this iteration
+
+- Account creation validates required identity/contact fields and checks Aadhaar hash, email and mobile duplicates. The raw Aadhaar number is not persisted.
+- Beneficiaries validate IFSC format and reject duplicate beneficiary accounts.
+- Card applications validate card type and network and return a masked demo number.
+- Loan applications validate amount/income/tenure and calculate a demo EMI and total repayment estimate.
+- FD/RD opening checks available balance, debits the initial funding/first installment and writes a ledger movement.
+- Salary credit checks for a duplicate employer/month, credits the account and stores the transaction reference.
+- UPI transfers resolve only UPI handles registered against an account in this application's own database.
+- Soft-deleted beneficiaries are excluded from normal list results.
+
+### Supabase persistence
+
+Flyway migrations V1 and V2 create the core PostgreSQL schema, account lifecycle constraints, privacy-preserving Aadhaar hash, UPI handles, audit events and duplicate-prevention indexes. The application uses the server-side PostgreSQL connection; it does not expose Supabase service credentials to clients.
+
+See [MIGRATION_COVERAGE.md](MIGRATION_COVERAGE.md) for the source-flow mapping and known gaps.
